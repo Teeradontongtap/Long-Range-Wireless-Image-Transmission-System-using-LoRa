@@ -7,7 +7,7 @@ import time
 SERIAL_PORT = 'COM8'  # พอร์ต COM ของ ESP32 ฝั่งส่ง
 BAUD_RATE = 115200
 TARGET_ADDRESS = 2  # Address ID ของ RYLR998 ตัวรับ
-CHUNK_SIZE = 60  # ลดขนาดเหลือ 60 ไบต์ เพื่อความเสถียรของสัญญาณ LoRa
+CHUNK_SIZE = 60  # ขนาด 60 ไบต์กำลังดีสำหรับ LoRa
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 IMAGE_PATH = os.path.join(BASE_DIR, 'test.jpg')
@@ -40,7 +40,7 @@ def send_image():
 
     ser.reset_input_buffer()
 
-    # 1. ส่ง START พร้อมแจ้งจำนวน Chunks ทั้งหมดให้ฝั่งรับทราบ
+    # 1. ส่ง START พร้อมแจ้งจำนวน Chunks ทั้งหมด
     start_payload = f'START:{total_bytes}:{total_chunks}'
     cmd = f'AT+SEND={TARGET_ADDRESS},{len(start_payload)},{start_payload}\r\n'
     ser.write(cmd.encode('utf-8'))
@@ -59,17 +59,22 @@ def send_image():
         ser.write(cmd.encode('utf-8'))
 
         print(f'ส่ง Chunk {i+1}/{total_chunks} [ลำดับ {i:04d}]...')
-        time.sleep(1.0)  # เว้นระยะ Airtime 1 วินาที เพื่อไม่ให้โมดูลติด Busy
+        time.sleep(1.0)  # เว้นระยะ Airtime 1 วินาที
 
-    # 3. ส่ง END
+    # 3. ส่งแพ็กเกจแจ้งจบการส่ง (END) ซ้ำ 3 ครั้ง กันตกหล่น
     end_payload = 'END'
     cmd = f'AT+SEND={TARGET_ADDRESS},{len(end_payload)},{end_payload}\r\n'
-    ser.write(cmd.encode('utf-8'))
-    print('ส่งสัญญาณ END...')
 
+    for k in range(3):
+        ser.write(cmd.encode('utf-8'))
+        print(f'ส่งสัญญาณ END... (รอบที่ {k+1})')
+        time.sleep(1.5)
+
+    time.sleep(1.0)  # รอให้โมดูลส่งข้อมูลออกจาก Buffer ให้ครบก่อนปิด
     ser.close()
     print('\n>>> ส่งรูปภาพเรียบร้อยแล้ว! <<<')
 
 
+# --- คำสั่งสั่งให้โปรแกรมทำงาน (จำเป็นต้องมี) ---
 if __name__ == '__main__':
     send_image()
