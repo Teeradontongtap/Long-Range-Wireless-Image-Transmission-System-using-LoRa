@@ -7,7 +7,7 @@ void setup() {
   LoRa.begin(115200, SERIAL_8N1, 16, 17);
   delay(1000);
 
-  LoRa.println("AT+ADDRESS=1");         // ฝั่งรับให้เปลี่ยนเป็น AT+ADDRESS=2
+  LoRa.println("AT+ADDRESS=2");         // ฝั่งรับให้เปลี่ยนเป็น AT+ADDRESS=2
   delay(200);
   LoRa.println("AT+NETWORKID=18");
   delay(200);
