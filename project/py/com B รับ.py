@@ -2,7 +2,7 @@ import serial
 import binascii
 
 # --- ตั้งค่า ---
-SERIAL_PORT = 'COM4'      # เปลี่ยนเป็นพอร์ต COM ของ ESP32 #2 ฝั่งรับ
+SERIAL_PORT = 'COM5'      # เปลี่ยนเป็นพอร์ต COM ของ ESP32 #2 ฝั่งรับ
 BAUD_RATE = 115200
 OUTPUT_IMAGE_NAME = 'received_image.jpg'
 
