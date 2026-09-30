@@ -2,10 +2,10 @@ import binascii
 import serial
 import time
 
-# --- ตั้งค่า ---
+# --- Settings ---
 SERIAL_PORT = 'COM5'
 BAUD_RATE = 115200
-SENDER_ADDRESS = 1  # Address ID ของฝั่งส่ง 
+SENDER_ADDRESS = 1  # Sender Address ID
 OUTPUT_IMAGE_NAME = 'received_image.jpg'
 
 def reply_to_sender(ser, message):
@@ -16,9 +16,9 @@ def reply_to_sender(ser, message):
 def receive_image():
     try:
         ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=1)
-        print(f'เปิดพอร์ต {SERIAL_PORT} สำเร็จ! สแตนด์บายรอรับข้อมูล...')
+        print(f'Port {SERIAL_PORT} opened successfully! Standing by to receive data...')
     except Exception as e:
-        print(f'ไม่สามารถเปิดพอร์ต Serial: {e}')
+        print(f'Failed to open Serial port: {e}')
         return
 
     chunks = {}
@@ -37,7 +37,7 @@ def receive_image():
 
             data = parts[2]
             
-            # --- ดึงค่าความแรงของสัญญาณ ---
+            # --- Extract Signal Strength ---
             rssi = parts[3] if len(parts) > 3 else "N/A"
             snr = parts[4] if len(parts) > 4 else "N/A"
 
@@ -46,8 +46,8 @@ def receive_image():
                 if len(start_parts) >= 3:
                     expected_chunks = int(start_parts[2])
                 print('\n=======================================')
-                print(f'[!] เริ่มรับรูปภาพใหม่... คาดหวัง {expected_chunks} chunks')
-                print(f'[Signal] สัญญาณ START - RSSI: {rssi} dBm, SNR: {snr} dB')
+                print(f'[!] Starting new image reception... Expecting {expected_chunks} chunks')
+                print(f'[Signal] START received - RSSI: {rssi} dBm, SNR: {snr} dB')
                 print('=======================================')
                 chunks = {}
                 is_receiving = True
@@ -55,19 +55,19 @@ def receive_image():
             elif data == 'CHECK' and is_receiving:
                 missing = [i for i in range(expected_chunks) if i not in chunks]
                 if len(missing) == 0:
-                    print('✅ ข้อมูลครบ 100% ตอบกลับ OK')
+                    print('[OK] Data 100% complete. Replying OK')
                     reply_to_sender(ser, 'OK')
                 else:
                     missing_subset = missing[:15]
                     missing_str = ','.join(map(str, missing_subset))
-                    print(f'⚠️ ข้อมูลยังไม่ครบ ขาด {len(missing)} Chunks -> แจ้งฝั่งส่ง')
+                    print(f'[WARNING] Data incomplete, missing {len(missing)} Chunks -> Notifying sender')
                     reply_to_sender(ser, f'MISSING:{missing_str}')
 
             elif data == 'END':
                 success_percent = (len(chunks) / expected_chunks) * 100 if expected_chunks > 0 else 0
                 print('\n=======================================')
-                print(f'[!] รับสัญญาณ END - RSSI: {rssi} dBm, SNR: {snr} dB')
-                print(f'สรุปการรับข้อมูล: สะสมได้ {len(chunks)}/{expected_chunks} chunks ({success_percent:.2f}%)')
+                print(f'[!] END received - RSSI: {rssi} dBm, SNR: {snr} dB')
+                print(f'Reception Summary: Accumulated {len(chunks)}/{expected_chunks} chunks ({success_percent:.2f}%)')
                 
                 if chunks:
                     sorted_keys = sorted(chunks.keys())
@@ -76,9 +76,9 @@ def receive_image():
                         image_bytes = binascii.unhexlify(full_hex)
                         with open(OUTPUT_IMAGE_NAME, 'wb') as f:
                             f.write(image_bytes)
-                        print(f"✅ สำเร็จ! บันทึกไฟล์ภาพสมบูรณ์: '{OUTPUT_IMAGE_NAME}'")
+                        print(f"[OK] Success! Image saved perfectly: '{OUTPUT_IMAGE_NAME}'")
                     except Exception as e:
-                        print(f'❌ ไม่สามารถสร้างไฟล์ภาพได้: {e}')
+                        print(f'[ERROR] Failed to create image file: {e}')
                 print('=======================================')
                 is_receiving = False
 
@@ -91,14 +91,14 @@ def receive_image():
                         if seq not in chunks:
                             chunks[seq] = hex_payload
                         
-                        # --- แสดงสถานะการรับพร้อม Signal Strength ---
+                        # --- Display reception status and Signal Strength ---
                         progress = (len(chunks) / expected_chunks) * 100
-                        print(f'ได้รับ Chunk #{seq:04d} | ความคืบหน้า: {len(chunks)}/{expected_chunks} ({progress:.1f}%) | RSSI: {rssi} dBm, SNR: {snr} dB')
+                        print(f'Received Chunk #{seq:04d} | Progress: {len(chunks)}/{expected_chunks} ({progress:.1f}%) | RSSI: {rssi} dBm, SNR: {snr} dB')
                     except ValueError:
                         pass
 
         except KeyboardInterrupt:
-            print('\nปิดโปรแกรมรับข้อมูล')
+            print('\nClosing receiver program')
             break
 
     ser.close()
