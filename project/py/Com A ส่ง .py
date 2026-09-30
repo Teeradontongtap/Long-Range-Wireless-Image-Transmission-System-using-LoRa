@@ -7,8 +7,8 @@ from PIL import Image
 # --- ตั้งค่า ---
 SERIAL_PORT = 'COM8'
 BAUD_RATE = 115200
-TARGET_ADDRESS = 2  # Address ของฝั่งรับ
-MAX_CHUNK_SIZE = 230  # ขีดจำกัดสูงสุดของ LoRa payload
+TARGET_ADDRESS = 2  
+MAX_CHUNK_SIZE = 100  # <--- แก้จาก 230 เป็น 100
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 RAW_IMAGE_PATH = os.path.join(BASE_DIR, 'test.jpg')
