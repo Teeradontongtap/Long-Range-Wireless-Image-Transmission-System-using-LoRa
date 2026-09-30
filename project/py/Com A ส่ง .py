@@ -7,13 +7,12 @@ from PIL import Image
 # --- ตั้งค่า ---
 SERIAL_PORT = 'COM8'
 BAUD_RATE = 115200
-TARGET_ADDRESS = 2  # Address ของฝั่งรับ
+TARGET_ADDRESS = 2  
 CHUNK_SIZE = 230
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 RAW_IMAGE_PATH = os.path.join(BASE_DIR, 'test.jpg')
 SEND_IMAGE_PATH = os.path.join(BASE_DIR, 'compressed_temp.jpg')
-
 
 def prepare_image():
     if not os.path.exists(RAW_IMAGE_PATH):
@@ -26,15 +25,12 @@ def prepare_image():
         img.thumbnail((350, 350))
         img.save(SEND_IMAGE_PATH, 'JPEG', quality=45)
 
-
 def send_single_chunk(ser, seq, chunk_bytes):
-    """ฟังก์ชันย่อยสำหรับส่ง 1 Chunk"""
     hex_data = binascii.hexlify(chunk_bytes).decode('utf-8').upper()
     packet = f'{seq:04d}:{hex_data}'
     cmd = f'AT+SEND={TARGET_ADDRESS},{len(packet)},{packet}\r\n'
     ser.write(cmd.encode('utf-8'))
-    time.sleep(0.8)  # เว้น Airtime ให้ LoRa
-
+    time.sleep(0.8)  
 
 def send_image():
     try:
@@ -67,7 +63,6 @@ def send_image():
     print('ส่งสัญญาณ START...')
     time.sleep(1.5)
 
-    # เก็บ Chunk ทั้งหมดไว้ใน dict สำหรับส่งซ้ำ
     chunks_dict = {}
     for i in range(total_chunks):
         chunk = image_bytes[i * CHUNK_SIZE : (i + 1) * CHUNK_SIZE]
@@ -78,7 +73,10 @@ def send_image():
         print(f'ส่ง Chunk {i+1}/{total_chunks} [ลำดับ {i:04d}]...')
         send_single_chunk(ser, i, chunks_dict[i])
 
-    # 3. วนลูปตรวจสอบความสมบูรณ์กับฝั่งรับ (ส่งซ้ำส่วนที่ตกหล่น)
+    # --- ตัวแปรสำหรับคำนวณความสำเร็จ ---
+    total_retransmits = 0
+
+    # 3. วนลูปตรวจสอบความสมบูรณ์
     max_retries = 10
     for retry in range(max_retries):
         print(f'\n[ตรวจสอบความสมบูรณ์ รอบที่ {retry+1}] ส่งคำสั่ง CHECK...')
@@ -88,10 +86,9 @@ def send_image():
         ser.reset_input_buffer()
         ser.write(cmd.encode('utf-8'))
 
-        # รอคำตอบรับจากฝั่งรับ
         status = None
         start_time = time.time()
-        while time.time() - start_time < 5.0:  # รอคำตอบ 5 วินาที
+        while time.time() - start_time < 5.0:  
             line = ser.readline().decode('utf-8', errors='ignore').strip()
             if line.startswith('+RCV='):
                 parts = line.split(',')
@@ -109,12 +106,13 @@ def send_image():
             break
         elif status and status.startswith('MISSING:'):
             missing_str = status.replace('MISSING:', '')
-            missing_seqs = [
-                int(x) for x in missing_str.split(',') if x.isdigit()
-            ]
-            print(f'⚠️ ฝั่งรับขาด {len(missing_seqs)} Chunks: {missing_seqs}')
-            print('กำลังส่งซ้ำเฉพาะ Chunk ที่ตกหล่น...')
+            missing_seqs = [int(x) for x in missing_str.split(',') if x.isdigit()]
+            print(f'⚠️️ ฝั่งรับขาด {len(missing_seqs)} Chunks: {missing_seqs}')
+            
+            # เก็บสถิติส่งซ้ำ
+            total_retransmits += len(missing_seqs)
 
+            print('กำลังส่งซ้ำเฉพาะ Chunk ที่ตกหล่น...')
             for seq in missing_seqs:
                 if seq in chunks_dict:
                     print(f'  -> ส่งซ้ำ Chunk #{seq:04d}')
@@ -130,8 +128,17 @@ def send_image():
         time.sleep(1.0)
 
     ser.close()
-    print('\n>>> การส่งรูปภาพเสร็จสิ้น! <<<')
-
+    
+    # --- แสดงผลความสำเร็จในการส่งข้อมูล ---
+    total_attempts = total_chunks + total_retransmits
+    success_rate = (total_chunks / total_attempts) * 100 if total_attempts > 0 else 0
+    print('\n=======================================')
+    print('>>> การส่งรูปภาพเสร็จสิ้น! <<<')
+    print(f'สถิติการส่งข้อมูล:')
+    print(f'- ส่งครั้งแรก: {total_chunks} Chunks')
+    print(f'- ส่งซ้ำ (Retransmits): {total_retransmits} Chunks')
+    print(f'- อัตราความสำเร็จ (Transmission Efficiency): {success_rate:.2f}%')
+    print('=======================================')
 
 if __name__ == '__main__':
     send_image()
