@@ -8,7 +8,7 @@ from PIL import Image
 SERIAL_PORT = 'COM8'
 BAUD_RATE = 115200
 TARGET_ADDRESS = 2  # Address ของฝั่งรับ
-CHUNK_SIZE = 60
+CHUNK_SIZE = 230
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 RAW_IMAGE_PATH = os.path.join(BASE_DIR, 'test.jpg')
