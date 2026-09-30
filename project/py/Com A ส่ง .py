@@ -5,10 +5,10 @@ import time
 from PIL import Image
 
 # --- ตั้งค่า ---
-SERIAL_PORT = 'COM8'  # พอร์ต COM ของ ESP32 ฝั่งส่ง
+SERIAL_PORT = 'COM8'
 BAUD_RATE = 115200
-TARGET_ADDRESS = 2  # Address ID ของ RYLR998 ตัวรับ
-CHUNK_SIZE = 60  # ขนาด 60 ไบต์ต่อแพ็กเกจ
+TARGET_ADDRESS = 2  # Address ของฝั่งรับ
+CHUNK_SIZE = 230
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 RAW_IMAGE_PATH = os.path.join(BASE_DIR, 'test.jpg')
@@ -16,34 +16,39 @@ SEND_IMAGE_PATH = os.path.join(BASE_DIR, 'compressed_temp.jpg')
 
 
 def prepare_image():
-    """ย่อขนาดรูปภาพและบีบอัดไฟล์ให้อยู่ในขนาดที่ส่งผ่าน LoRa ได้เสถียร"""
     if not os.path.exists(RAW_IMAGE_PATH):
         alt_path = os.path.join(BASE_DIR, 'test')
-        if os.path.exists(alt_path):
-            img_path = alt_path
-        else:
-            raise FileNotFoundError(f'ไม่พบไฟล์รูปภาพที่ {RAW_IMAGE_PATH}')
+        img_path = alt_path if os.path.exists(alt_path) else RAW_IMAGE_PATH
     else:
         img_path = RAW_IMAGE_PATH
 
     with Image.open(img_path) as img:
-        img.thumbnail((350, 350))  # ย่อขนาดรูปไม่เกิน 350x350px
-        img.save(SEND_IMAGE_PATH, 'JPEG', quality=45)  # บีบอัดคุณภาพไฟล์ 45%
+        img.thumbnail((350, 350))
+        img.save(SEND_IMAGE_PATH, 'JPEG', quality=45)
+
+
+def send_single_chunk(ser, seq, chunk_bytes):
+    """ฟังก์ชันย่อยสำหรับส่ง 1 Chunk"""
+    hex_data = binascii.hexlify(chunk_bytes).decode('utf-8').upper()
+    packet = f'{seq:04d}:{hex_data}'
+    cmd = f'AT+SEND={TARGET_ADDRESS},{len(packet)},{packet}\r\n'
+    ser.write(cmd.encode('utf-8'))
+    time.sleep(0.8)  # เว้น Airtime ให้ LoRa
 
 
 def send_image():
     try:
         prepare_image()
-        print('บีบอัดรูปภาพเรียบร้อยแล้ว')
+        print('บีบอัดรูปภาพเรียบร้อย')
     except Exception as e:
-        print(f'ไม่สามารถเตรียมรูปภาพได้: {e}')
+        print(f'เตรียมรูปภาพล้มเหลว: {e}')
         return
 
     try:
-        ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=2)
+        ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=3)
         time.sleep(2)
     except Exception as e:
-        print(f'ไม่สามารถเปิดพอร์ต Serial ได้: {e}')
+        print(f'ไม่สามารถเปิดพอร์ต Serial: {e}')
         return
 
     with open(SEND_IMAGE_PATH, 'rb') as f:
@@ -51,43 +56,81 @@ def send_image():
 
     total_bytes = len(image_bytes)
     total_chunks = (total_bytes + CHUNK_SIZE - 1) // CHUNK_SIZE
-
     print(f'ขนาดไฟล์ส่งจริง: {total_bytes} bytes ({total_chunks} chunks)')
 
     ser.reset_input_buffer()
 
-    # 1. ส่ง START
+    # 1. ส่งสัญญาณ START
     start_payload = f'START:{total_bytes}:{total_chunks}'
     cmd = f'AT+SEND={TARGET_ADDRESS},{len(start_payload)},{start_payload}\r\n'
     ser.write(cmd.encode('utf-8'))
     print('ส่งสัญญาณ START...')
     time.sleep(1.5)
 
-    # 2. ส่งข้อมูล Chunks
+    # เก็บ Chunk ทั้งหมดไว้ใน dict สำหรับส่งซ้ำ
+    chunks_dict = {}
     for i in range(total_chunks):
         chunk = image_bytes[i * CHUNK_SIZE : (i + 1) * CHUNK_SIZE]
-        hex_data = binascii.hexlify(chunk).decode('utf-8').upper()
+        chunks_dict[i] = chunk
 
-        seq_str = f'{i:04d}'
-        packet = f'{seq_str}:{hex_data}'
+    # 2. ส่งข้อมูลรอบแรก
+    for i in range(total_chunks):
+        print(f'ส่ง Chunk {i+1}/{total_chunks} [ลำดับ {i:04d}]...')
+        send_single_chunk(ser, i, chunks_dict[i])
 
-        cmd = f'AT+SEND={TARGET_ADDRESS},{len(packet)},{packet}\r\n'
+    # 3. วนลูปตรวจสอบความสมบูรณ์กับฝั่งรับ (ส่งซ้ำส่วนที่ตกหล่น)
+    max_retries = 10
+    for retry in range(max_retries):
+        print(f'\n[ตรวจสอบความสมบูรณ์ รอบที่ {retry+1}] ส่งคำสั่ง CHECK...')
+        check_payload = 'CHECK'
+        cmd = f'AT+SEND={TARGET_ADDRESS},{len(check_payload)},{check_payload}\r\n'
+
+        ser.reset_input_buffer()
         ser.write(cmd.encode('utf-8'))
 
-        print(f'ส่ง Chunk {i+1}/{total_chunks} [ลำดับ {i:04d}]...')
-        time.sleep(1.0)  # เว้นระยะ Airtime 1 วินาที
+        # รอคำตอบรับจากฝั่งรับ
+        status = None
+        start_time = time.time()
+        while time.time() - start_time < 5.0:  # รอคำตอบ 5 วินาที
+            line = ser.readline().decode('utf-8', errors='ignore').strip()
+            if line.startswith('+RCV='):
+                parts = line.split(',')
+                if len(parts) >= 3:
+                    msg = parts[2]
+                    if msg == 'OK':
+                        status = 'OK'
+                        break
+                    elif msg.startswith('MISSING:'):
+                        status = msg
+                        break
 
-    # 3. ส่ง END ซ้ำ 3 ครั้ง กันตกหล่น
+        if status == 'OK':
+            print('✅ ฝั่งรับยืนยัน: ข้อมูลครบถ้วน 100%!')
+            break
+        elif status and status.startswith('MISSING:'):
+            missing_str = status.replace('MISSING:', '')
+            missing_seqs = [
+                int(x) for x in missing_str.split(',') if x.isdigit()
+            ]
+            print(f'⚠️ ฝั่งรับขาด {len(missing_seqs)} Chunks: {missing_seqs}')
+            print('กำลังส่งซ้ำเฉพาะ Chunk ที่ตกหล่น...')
+
+            for seq in missing_seqs:
+                if seq in chunks_dict:
+                    print(f'  -> ส่งซ้ำ Chunk #{seq:04d}')
+                    send_single_chunk(ser, seq, chunks_dict[seq])
+        else:
+            print('⌛ ไม่ได้รับสัญญาณตอบกลับ ลองส่ง CHECK ซ้ำ...')
+
+    # 4. แจ้งจบการทำงาน
     end_payload = 'END'
     cmd = f'AT+SEND={TARGET_ADDRESS},{len(end_payload)},{end_payload}\r\n'
-
-    for k in range(3):
+    for _ in range(2):
         ser.write(cmd.encode('utf-8'))
-        print(f'ส่งสัญญาณ END... ({k+1}/3)')
-        time.sleep(1.5)
+        time.sleep(1.0)
 
     ser.close()
-    print('\n>>> ส่งรูปภาพเรียบร้อยแล้ว! <<<')
+    print('\n>>> การส่งรูปภาพเสร็จสิ้น! <<<')
 
 
 if __name__ == '__main__':
