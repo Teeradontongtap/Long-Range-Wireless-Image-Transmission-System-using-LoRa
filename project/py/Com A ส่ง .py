@@ -112,12 +112,12 @@ def send_image():
                         break
 
         if status == 'OK':
-            print('✅ ฝั่งรับยืนยัน: ข้อมูลครบถ้วน 100%!')
+            print('[OK] ฝั่งรับยืนยัน: ข้อมูลครบถ้วน 100%!')
             break
         elif status and status.startswith('MISSING:'):
             missing_str = status.replace('MISSING:', '')
             missing_seqs = [int(x) for x in missing_str.split(',') if x.isdigit()]
-            print(f'⚠ ฝั่งรับขาด {len(missing_seqs)} Chunks: {missing_seqs}')
+            print(f'[WARNING] ฝั่งรับขาด {len(missing_seqs)} Chunks: {missing_seqs}')
             
             total_retransmits += len(missing_seqs)
 
@@ -127,7 +127,7 @@ def send_image():
                     print(f'  -> ส่งซ้ำ Chunk #{seq:04d}')
                     send_single_chunk(ser, seq, chunks_dict[seq])
         else:
-            print('⌛ ไม่ได้รับสัญญาณตอบกลับ ลองส่ง CHECK ซ้ำ...')
+            print('[WAIT] ไม่ได้รับสัญญาณตอบกลับ ลองส่ง CHECK ซ้ำ...')
 
     # 5. แจ้งจบการทำงาน
     end_payload = 'END'
