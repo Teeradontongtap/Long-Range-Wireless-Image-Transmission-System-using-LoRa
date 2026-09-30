@@ -5,7 +5,7 @@ import time
 # --- ตั้งค่า ---
 SERIAL_PORT = 'COM5'
 BAUD_RATE = 115200
-SENDER_ADDRESS = 1  
+SENDER_ADDRESS = 1  # Address ID ของฝั่งส่ง 
 OUTPUT_IMAGE_NAME = 'received_image.jpg'
 
 def reply_to_sender(ser, message):
@@ -37,7 +37,7 @@ def receive_image():
 
             data = parts[2]
             
-            # --- ดึงค่าความแรงของสัญญาณ (RSSI และ SNR) ---
+            # --- ดึงค่าความแรงของสัญญาณ ---
             rssi = parts[3] if len(parts) > 3 else "N/A"
             snr = parts[4] if len(parts) > 4 else "N/A"
 
@@ -91,7 +91,7 @@ def receive_image():
                         if seq not in chunks:
                             chunks[seq] = hex_payload
                         
-                        # คำนวณความสำเร็จแบบ Real-time
+                        # --- แสดงสถานะการรับพร้อม Signal Strength ---
                         progress = (len(chunks) / expected_chunks) * 100
                         print(f'ได้รับ Chunk #{seq:04d} | ความคืบหน้า: {len(chunks)}/{expected_chunks} ({progress:.1f}%) | RSSI: {rssi} dBm, SNR: {snr} dB')
                     except ValueError:
