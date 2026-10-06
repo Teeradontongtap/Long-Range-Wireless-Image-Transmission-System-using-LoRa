@@ -3,7 +3,7 @@ import serial
 import time
 
 # --- Settings ---
-SERIAL_PORT = 'COM5'
+SERIAL_PORT = 'COM4'
 BAUD_RATE = 115200
 SENDER_ADDRESS = 1  # Sender Address ID
 OUTPUT_IMAGE_NAME = 'received_image.jpg'
