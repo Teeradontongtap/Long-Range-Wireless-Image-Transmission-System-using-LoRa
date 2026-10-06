@@ -13,7 +13,7 @@ void setup() {
   delay(200);
   
   // --- เพิ่มบรรทัดนี้เพื่อความเสถียรของคลื่น ---
-  LoRa.println("AT+PARAMETER=9,7,1,12"); 
+  LoRa.println("AT+PARAMETER=11,9,1,24"); 
   delay(200);
 }
 
